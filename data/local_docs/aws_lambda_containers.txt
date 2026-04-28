@@ -1,0 +1,261 @@
+AWS Lambda, ECS, EKS, and Serverless/Container Services - Comprehensive Reference
+=====================================================================================
+
+AWS LAMBDA
+==========
+
+Overview
+--------
+AWS Lambda is a serverless compute service that runs code in response to events without provisioning or managing servers. You pay only for the compute time consumed.
+
+Key Features
+------------
+- Supported runtimes: Python, Node.js, Java, C#, Go, Ruby, custom runtimes.
+- Maximum execution time: 15 minutes.
+- Memory: 128 MB to 10,240 MB (10 GB). CPU scales proportionally with memory.
+- Ephemeral storage (/tmp): 512 MB to 10,240 MB.
+- Environment variables: Up to 4 KB.
+- Concurrent executions: 1,000 per Region (soft limit).
+- Deployment package: 50 MB zipped, 250 MB unzipped. Use Lambda Layers for shared code.
+
+Event Sources
+-------------
+- API Gateway (REST/HTTP APIs)
+- S3 (object events)
+- DynamoDB Streams
+- SQS, SNS, Kinesis
+- CloudWatch Events / EventBridge
+- ALB (Application Load Balancer)
+- Step Functions
+
+Lambda Networking
+-----------------
+- By default: Lambda runs in AWS-managed VPC (has internet access).
+- VPC-connected Lambda: Runs inside your VPC. Needs NAT Gateway for internet access.
+- Uses Hyperplane ENIs for VPC integration.
+
+Lambda@Edge and CloudFront Functions
+-------------------------------------
+- Lambda@Edge: Run Lambda functions at CloudFront edge locations.
+  - Viewer Request/Response, Origin Request/Response.
+  - Use cases: A/B testing, auth, URL rewrites, header manipulation.
+- CloudFront Functions: Lightweight, sub-millisecond functions. Viewer Request/Response only.
+
+Terraform for Lambda:
+resource "aws_lambda_function" "api_handler" {
+  function_name = "api-handler"
+  role          = aws_iam_role.lambda_role.arn
+  handler       = "index.handler"
+  runtime       = "python3.12"
+  timeout       = 30
+  memory_size   = 256
+  
+  filename         = "lambda.zip"
+  source_code_hash = filebase64sha256("lambda.zip")
+  
+  environment {
+    variables = {
+      TABLE_NAME = aws_dynamodb_table.main.name
+      BUCKET     = aws_s3_bucket.data.bucket
+    }
+  }
+  
+  vpc_config {
+    subnet_ids         = [aws_subnet.private_1.id, aws_subnet.private_2.id]
+    security_group_ids = [aws_security_group.lambda_sg.id]
+  }
+  
+  tags = {
+    Environment = "production"
+  }
+}
+
+
+AMAZON ECS (Elastic Container Service)
+========================================
+
+Overview
+--------
+Amazon ECS is a fully managed container orchestration service that supports Docker containers and allows you to easily run and scale containerized applications on AWS.
+
+Key Concepts
+-------------
+- Cluster: Logical grouping of tasks or services.
+- Task Definition: Blueprint for your application (like a Dockerfile on steroids).
+  - Specifies: container image, CPU, memory, port mappings, IAM role, logging.
+- Task: Running instance of a Task Definition.
+- Service: Manages a specified number of tasks. Integrates with ELB for load balancing.
+
+Launch Types
+------------
+1. Fargate (Serverless):
+   - No EC2 instances to manage.
+   - You specify CPU and memory per task.
+   - AWS manages the underlying infrastructure.
+   - CPU: 0.25 vCPU to 4 vCPU. Memory: 0.5 GB to 30 GB.
+
+2. EC2 Launch Type:
+   - You manage EC2 instances in the cluster.
+   - ECS Agent runs on each instance.
+   - More control over instance type, pricing (Spot, Reserved).
+
+ECS Networking
+--------------
+- awsvpc mode: Each task gets its own ENI and private IP. Required for Fargate.
+- bridge mode: Docker bridge networking. EC2 launch type only.
+- host mode: Uses host's network. EC2 launch type only.
+
+ECS Service Auto Scaling
+-------------------------
+- Target tracking (e.g., maintain CPU at 70%).
+- Step scaling (based on CloudWatch alarms).
+- Scheduled scaling.
+
+Terraform for ECS:
+resource "aws_ecs_cluster" "main" {
+  name = "app-cluster"
+}
+
+resource "aws_ecs_task_definition" "app" {
+  family                   = "app-task"
+  network_mode             = "awsvpc"
+  requires_compatibilities = ["FARGATE"]
+  cpu                      = "256"
+  memory                   = "512"
+  execution_role_arn       = aws_iam_role.ecs_execution.arn
+  task_role_arn            = aws_iam_role.ecs_task.arn
+  
+  container_definitions = jsonencode([
+    {
+      name      = "app"
+      image     = "123456789.dkr.ecr.us-east-1.amazonaws.com/app:latest"
+      essential = true
+      portMappings = [
+        {
+          containerPort = 8080
+          hostPort      = 8080
+          protocol      = "tcp"
+        }
+      ]
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = "/ecs/app"
+          "awslogs-region"        = "us-east-1"
+          "awslogs-stream-prefix" = "ecs"
+        }
+      }
+    }
+  ])
+}
+
+resource "aws_ecs_service" "app" {
+  name            = "app-service"
+  cluster         = aws_ecs_cluster.main.id
+  task_definition = aws_ecs_task_definition.app.arn
+  desired_count   = 2
+  launch_type     = "FARGATE"
+  
+  network_configuration {
+    subnets          = [aws_subnet.private_1.id, aws_subnet.private_2.id]
+    security_groups  = [aws_security_group.ecs_sg.id]
+    assign_public_ip = false
+  }
+  
+  load_balancer {
+    target_group_arn = aws_lb_target_group.app.arn
+    container_name   = "app"
+    container_port   = 8080
+  }
+}
+
+
+AMAZON EKS (Elastic Kubernetes Service)
+=========================================
+
+Overview
+--------
+Amazon EKS is a managed Kubernetes service that simplifies running Kubernetes on AWS without needing to install, operate, and maintain your own Kubernetes control plane.
+
+Key Components
+--------------
+- Control Plane: Managed by AWS. Runs the Kubernetes API server and etcd.
+- Data Plane: You manage. Options:
+  - Managed Node Groups: AWS-managed EC2 instances.
+  - Self-Managed Nodes: You manage EC2 instances.
+  - Fargate: Serverless. Each pod gets its own compute environment.
+
+Networking
+----------
+- Amazon VPC CNI plugin: Each pod gets a real VPC IP address.
+- Integrates with ALB (via AWS Load Balancer Controller).
+- Security Groups for Pods.
+
+Terraform for EKS:
+resource "aws_eks_cluster" "main" {
+  name     = "my-cluster"
+  role_arn = aws_iam_role.eks_cluster.arn
+  version  = "1.29"
+  
+  vpc_config {
+    subnet_ids = [
+      aws_subnet.private_1.id,
+      aws_subnet.private_2.id
+    ]
+  }
+}
+
+resource "aws_eks_node_group" "workers" {
+  cluster_name    = aws_eks_cluster.main.name
+  node_group_name = "workers"
+  node_role_arn   = aws_iam_role.eks_node.arn
+  subnet_ids      = [aws_subnet.private_1.id, aws_subnet.private_2.id]
+  
+  scaling_config {
+    desired_size = 2
+    max_size     = 5
+    min_size     = 1
+  }
+  
+  instance_types = ["t3.medium"]
+}
+
+
+JSON Architecture Nodes
+------------------------
+
+Lambda Node:
+{
+  "id": "compute-lambda-001",
+  "data": {
+    "label": "Lambda",
+    "type": "Serverless Function",
+    "category": "Compute",
+    "color": "#FF9900"
+  },
+  "type": "service"
+}
+
+ECS Node:
+{
+  "id": "container-ecs-001",
+  "data": {
+    "label": "ECS",
+    "type": "Container Service",
+    "category": "Containers",
+    "color": "#FF9900"
+  },
+  "type": "service"
+}
+
+EKS Node:
+{
+  "id": "container-eks-001",
+  "data": {
+    "label": "EKS",
+    "type": "Kubernetes Service",
+    "category": "Containers",
+    "color": "#FF9900"
+  },
+  "type": "service"
+}

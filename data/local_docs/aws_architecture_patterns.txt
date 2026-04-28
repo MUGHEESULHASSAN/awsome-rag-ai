@@ -1,0 +1,247 @@
+AWS Architecture Patterns and Best Practices - Comprehensive Reference
+========================================================================
+
+WELL-ARCHITECTED FRAMEWORK
+============================
+
+The AWS Well-Architected Framework provides a consistent approach to evaluate architectures and implement scalable designs. Built on 6 pillars:
+
+1. Operational Excellence
+   - Perform operations as code (IaC with Terraform, CloudFormation).
+   - Make frequent, small, reversible changes.
+   - Anticipate failure and learn from all operational failures.
+   - Key services: CloudFormation, AWS Config, CloudWatch, CloudTrail, X-Ray.
+
+2. Security
+   - Apply security at all layers (edge, VPC, subnet, instance, OS, application).
+   - Enable traceability (CloudTrail, VPC Flow Logs).
+   - Automate security best practices.
+   - Protect data in transit and at rest.
+   - Key services: IAM, KMS, WAF, Shield, GuardDuty, Inspector.
+
+3. Reliability
+   - Automatically recover from failure.
+   - Test recovery procedures.
+   - Scale horizontally to increase aggregate availability.
+   - Stop guessing capacity (Auto Scaling).
+   - Key services: Auto Scaling, CloudWatch, Route 53, S3, EBS.
+
+4. Performance Efficiency
+   - Use the right resource types and sizes.
+   - Monitor performance.
+   - Use serverless architectures where possible.
+   - Key services: Auto Scaling, Lambda, ECS, ElastiCache, CloudFront.
+
+5. Cost Optimization
+   - Measure efficiency.
+   - Stop spending on undifferentiated heavy lifting (use managed services).
+   - Use Reserved Instances and Savings Plans.
+   - Key services: Cost Explorer, Budgets, Trusted Advisor, Reserved Instances.
+
+6. Sustainability
+   - Understand impact and minimize environmental footprint.
+   - Use efficient hardware and software.
+   - Key services: Cost Explorer (for usage analysis), Auto Scaling (right-sizing).
+
+
+COMMON AWS ARCHITECTURE PATTERNS
+===================================
+
+Pattern 1: Three-Tier Web Application
+---------------------------------------
+Architecture:
+- Presentation Tier: CloudFront + S3 (static assets) + ALB
+- Application Tier: EC2 Auto Scaling Group or ECS Fargate in private subnets
+- Data Tier: RDS Multi-AZ or Aurora in private subnets
+
+Diagram structure (JSON):
+{
+  "nodes": [
+    {"id": "dns", "data": {"label": "Route 53", "type": "DNS", "category": "Networking"}},
+    {"id": "cdn", "data": {"label": "CloudFront", "type": "CDN", "category": "Networking"}},
+    {"id": "alb", "data": {"label": "ALB", "type": "Load Balancer", "category": "Networking"}, "parentNode": "vpc-group"},
+    {"id": "ec2-1", "data": {"label": "EC2", "type": "Instance", "category": "Compute"}, "parentNode": "vpc-group"},
+    {"id": "ec2-2", "data": {"label": "EC2", "type": "Instance", "category": "Compute"}, "parentNode": "vpc-group"},
+    {"id": "rds", "data": {"label": "RDS", "type": "Database", "category": "Database"}, "parentNode": "vpc-group"},
+    {"id": "vpc-group", "data": {"label": "VPC"}, "type": "group"}
+  ],
+  "edges": [
+    {"source": "dns", "target": "cdn"},
+    {"source": "cdn", "target": "alb"},
+    {"source": "alb", "target": "ec2-1"},
+    {"source": "alb", "target": "ec2-2"},
+    {"source": "ec2-1", "target": "rds"},
+    {"source": "ec2-2", "target": "rds"}
+  ]
+}
+
+Pattern 2: Serverless API
+--------------------------
+Architecture:
+- API Gateway → Lambda Functions → DynamoDB
+- S3 for static assets, CloudFront for CDN
+- Cognito for authentication
+
+Pattern 3: Microservices on ECS
+--------------------------------
+Architecture:
+- ALB with path-based routing
+- ECS Fargate services (one per microservice)
+- Service Discovery via Cloud Map
+- Each service has its own database (database-per-service)
+- SQS/SNS for async communication
+
+Pattern 4: Event-Driven Architecture
+--------------------------------------
+Architecture:
+- EventBridge as central event bus
+- Lambda functions as event handlers
+- SQS for buffering
+- SNS for fan-out notifications
+- S3 for event storage
+
+Pattern 5: Static Website with Backend
+----------------------------------------
+Architecture:
+- S3 + CloudFront for frontend (React/Vue/Angular)
+- API Gateway + Lambda for backend API
+- DynamoDB or Aurora Serverless for data
+- Cognito for user authentication
+
+
+HIGH AVAILABILITY AND DISASTER RECOVERY
+==========================================
+
+HA Strategies
+--------------
+- Multi-AZ: Deploy across 2+ Availability Zones in the same Region.
+- Auto Scaling: Automatically replace unhealthy instances.
+- Elastic Load Balancing: Distribute traffic across healthy instances.
+- RDS Multi-AZ: Automatic failover for database.
+
+DR Strategies (by RTO/RPO)
+----------------------------
+1. Backup & Restore: RTO/RPO in hours. Cheapest. S3 cross-region replication, EBS snapshots.
+2. Pilot Light: RTO/RPO in tens of minutes. Core systems always running, scale up when needed.
+3. Warm Standby: RTO/RPO in minutes. Scaled-down copy running in another Region.
+4. Multi-Site Active-Active: RTO/RPO near zero. Full copy in 2+ Regions. Most expensive.
+
+
+AWS INFRASTRUCTURE AS CODE
+============================
+
+Terraform vs CloudFormation
+-----------------------------
+- Terraform: HashiCorp. Multi-cloud. HCL language. State file management.
+- CloudFormation: AWS-native. JSON/YAML. No state file (managed by AWS).
+
+Terraform Best Practices for AWS:
+- Use modules for reusable components.
+- Remote state in S3 with DynamoDB locking.
+- Use workspaces or directory structure for environments.
+- Tag all resources consistently.
+- Use data sources to reference existing resources.
+
+Example: Complete VPC with EC2 in Terraform
+resource "aws_vpc" "main" {
+  cidr_block = "10.0.0.0/16"
+  tags = { Name = "main-vpc" }
+}
+
+resource "aws_subnet" "public_1" {
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = "10.0.1.0/24"
+  availability_zone = "us-east-1a"
+  map_public_ip_on_launch = true
+  tags = { Name = "public-1" }
+}
+
+resource "aws_subnet" "private_1" {
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = "10.0.10.0/24"
+  availability_zone = "us-east-1a"
+  tags = { Name = "private-1" }
+}
+
+resource "aws_internet_gateway" "igw" {
+  vpc_id = aws_vpc.main.id
+  tags = { Name = "main-igw" }
+}
+
+resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.main.id
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.igw.id
+  }
+  tags = { Name = "public-rt" }
+}
+
+resource "aws_route_table_association" "public_1" {
+  subnet_id      = aws_subnet.public_1.id
+  route_table_id = aws_route_table.public.id
+}
+
+resource "aws_security_group" "web" {
+  vpc_id = aws_vpc.main.id
+  name   = "web-sg"
+  
+  ingress {
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+  
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "aws_instance" "web" {
+  ami                    = "ami-0c55b159cbfafe1f0"
+  instance_type          = "t3.micro"
+  subnet_id              = aws_subnet.public_1.id
+  vpc_security_group_ids = [aws_security_group.web.id]
+  
+  tags = { Name = "web-server" }
+}
+
+
+JSON ARCHITECTURE FORMAT SPECIFICATION
+========================================
+
+Node Types:
+- "service": A specific AWS service (EC2, S3, RDS, etc.)
+- "group": A container (VPC, Subnet, Region, Account)
+
+Node Data Fields:
+- label: Display name of the service (e.g., "EC2", "S3", "RDS")
+- type: Specific service type (e.g., "Instance", "Object Storage", "Relational Database")
+- category: AWS service category (e.g., "Compute", "Storage", "Database", "Networking")
+- color: Hex color code for the node
+
+AWS Category Colors (Standard):
+- Compute: #FF9900 (AWS Orange)
+- Storage: #569A31 (Green)
+- Database: #3B48CC (Blue)
+- Networking: #8C4FFF (Purple)
+- Security: #DD344C (Red)
+- Application Integration: #FF4F8B (Pink)
+- Management: #E7157B (Magenta)
+- Analytics: #8C4FFF (Purple)
+- Machine Learning: #01A88D (Teal)
+
+Edge Properties:
+- type: "smoothstep" (default), "straight", "bezier", "step"
+- animated: true/false (animated dashed line)
+- markerEnd: { "type": "arrowclosed" } for directed connections
+- sourceHandle/targetHandle: "top", "bottom", "left", "right"
+
+Group Node Properties:
+- type: "group"
+- style: { "width": <number>, "height": <number> }
+- Children reference the group via "parentNode" property.

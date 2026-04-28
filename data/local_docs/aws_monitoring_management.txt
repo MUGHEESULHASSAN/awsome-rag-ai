@@ -1,0 +1,204 @@
+AWS CloudWatch, CloudTrail, Config, and Monitoring/Management Services - Comprehensive Reference
+=================================================================================================
+
+AWS CLOUDWATCH
+===============
+
+Overview
+--------
+Amazon CloudWatch monitors AWS resources and applications in real-time. Collects metrics, logs, and events.
+
+Key Features
+-------------
+1. CloudWatch Metrics:
+   - Predefined metrics for every AWS service (e.g., CPUUtilization for EC2, ReadIOPS for RDS).
+   - Custom Metrics: Publish your own metrics via PutMetricData API.
+   - Metric Resolution: Standard (1 minute), High Resolution (1 second).
+   - Namespace: Container for metrics (e.g., AWS/EC2, AWS/RDS, Custom/MyApp).
+
+2. CloudWatch Alarms:
+   - Monitor a single metric and perform actions based on its value.
+   - States: OK, ALARM, INSUFFICIENT_DATA.
+   - Actions: SNS notification, Auto Scaling action, EC2 action (stop, terminate, reboot).
+   - Composite Alarms: Combine multiple alarms with AND/OR logic to reduce alarm noise.
+
+3. CloudWatch Logs:
+   - Log Group: Collection of log streams with the same retention and access settings.
+   - Log Stream: Sequence of log events from the same source.
+   - Metric Filters: Extract metric values from log data.
+   - CloudWatch Logs Insights: Interactive log analytics.
+   - Subscriptions: Real-time processing via Lambda, Elasticsearch, Kinesis.
+   - Retention: 1 day to 10 years, or never expire.
+
+4. CloudWatch Dashboards:
+   - Customizable visualization of metrics.
+   - Global, cross-Region, cross-account.
+   - Widgets: Line, stacked area, number, text, logs, alarm status.
+
+5. CloudWatch Events / EventBridge:
+   - React to state changes in AWS resources.
+   - Schedule expressions (cron/rate).
+   - Targets: Lambda, SQS, SNS, ECS task, Step Functions.
+   - EventBridge: Evolution of CloudWatch Events with partner integrations and schema registry.
+
+EC2 Monitoring Details
+-----------------------
+- Default: 5-minute intervals (free).
+- Detailed: 1-minute intervals (additional charge).
+- OS-level metrics (memory, disk) require CloudWatch Agent.
+- Unified CloudWatch Agent: Collects logs and custom metrics from EC2 instances.
+
+Terraform for CloudWatch:
+resource "aws_cloudwatch_metric_alarm" "high_cpu" {
+  alarm_name          = "high-cpu-utilization"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = "2"
+  metric_name         = "CPUUtilization"
+  namespace           = "AWS/EC2"
+  period              = "300"
+  statistic           = "Average"
+  threshold           = "80"
+  alarm_description   = "CPU utilization exceeds 80%"
+  
+  dimensions = {
+    InstanceId = aws_instance.web.id
+  }
+  
+  alarm_actions = [aws_sns_topic.alerts.arn]
+}
+
+resource "aws_cloudwatch_log_group" "app_logs" {
+  name              = "/app/production"
+  retention_in_days = 30
+  
+  tags = {
+    Environment = "production"
+  }
+}
+
+
+AWS CLOUDTRAIL
+===============
+
+Overview
+--------
+AWS CloudTrail records API calls and events made in your AWS account. Provides governance, compliance, and operational auditing.
+
+Key Features
+-------------
+- Management Events: API calls that manage AWS resources (e.g., CreateVPC, RunInstances). Logged by default.
+- Data Events: API calls on resources (e.g., S3 GetObject, Lambda Invoke). Must be explicitly enabled.
+- Insights Events: Detect unusual activity patterns (e.g., spikes in API calls).
+- Trail: Configuration that delivers events to S3 bucket and optionally CloudWatch Logs.
+- Organization Trail: Covers all accounts in an AWS Organization.
+- Event History: Free, 90-day record of management events. Read-only.
+
+Terraform for CloudTrail:
+resource "aws_cloudtrail" "main" {
+  name                       = "main-trail"
+  s3_bucket_name             = aws_s3_bucket.trail_logs.id
+  include_global_service_events = true
+  is_multi_region_trail      = true
+  enable_log_file_validation = true
+  
+  cloud_watch_logs_group_arn = "${aws_cloudwatch_log_group.trail.arn}:*"
+  cloud_watch_logs_role_arn  = aws_iam_role.cloudtrail_cw.arn
+}
+
+
+AWS CONFIG
+===========
+
+Overview
+--------
+AWS Config continuously monitors and records your AWS resource configurations and evaluates them against desired compliance rules.
+
+Key Concepts
+-------------
+- Configuration Recorder: Records changes to supported AWS resources.
+- Configuration Items: Point-in-time record of a resource's configuration.
+- Config Rules: Evaluate resource configurations for compliance.
+  - AWS Managed Rules: Pre-built rules (e.g., ec2-instance-no-public-ip, encrypted-volumes).
+  - Custom Rules: Lambda functions for custom compliance checks.
+- Remediation: Automatically remediate non-compliant resources using SSM Automation.
+- Conformance Packs: Collection of Config Rules and remediation actions.
+- Aggregator: View Config data from multiple accounts/Regions.
+
+Terraform for AWS Config:
+resource "aws_config_configuration_recorder" "main" {
+  name     = "config-recorder"
+  role_arn = aws_iam_role.config.arn
+  
+  recording_group {
+    all_supported = true
+    include_global_resource_types = true
+  }
+}
+
+resource "aws_config_config_rule" "ec2_no_public_ip" {
+  name = "ec2-no-public-ip"
+  
+  source {
+    owner             = "AWS"
+    source_identifier = "EC2_INSTANCE_NO_PUBLIC_IP"
+  }
+}
+
+
+AWS SYSTEMS MANAGER (SSM)
+==========================
+
+Overview
+--------
+Centralized operational hub for managing AWS and on-premises resources.
+
+Key Features
+-------------
+- Session Manager: Secure shell access without SSH keys or bastion hosts.
+- Parameter Store: Secure storage for configuration data and secrets.
+  - Standard: Up to 10,000 parameters. Free.
+  - Advanced: Up to 100,000 parameters. Charges apply.
+  - SecureString: Encrypted with KMS.
+- Run Command: Execute commands across instances without SSH.
+- Patch Manager: Automate OS and application patching.
+- State Manager: Maintain consistent instance configuration.
+- Automation: Automate maintenance and deployment tasks.
+
+Terraform for SSM:
+resource "aws_ssm_parameter" "db_password" {
+  name  = "/production/database/password"
+  type  = "SecureString"
+  value = var.db_password
+  
+  tags = {
+    Environment = "production"
+  }
+}
+
+
+JSON Architecture Nodes for Monitoring
+---------------------------------------
+
+CloudWatch Node:
+{
+  "id": "monitoring-cloudwatch-001",
+  "data": {
+    "label": "CloudWatch",
+    "type": "Monitoring",
+    "category": "Management",
+    "color": "#E7157B"
+  },
+  "type": "service"
+}
+
+CloudTrail Node:
+{
+  "id": "audit-cloudtrail-001",
+  "data": {
+    "label": "CloudTrail",
+    "type": "Audit",
+    "category": "Management",
+    "color": "#E7157B"
+  },
+  "type": "service"
+}

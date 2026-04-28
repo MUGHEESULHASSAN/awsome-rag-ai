@@ -1,0 +1,235 @@
+AWS S3, RDS, DynamoDB, and Storage/Database Services - Comprehensive Reference
+================================================================================
+
+AMAZON S3 (Simple Storage Service)
+===================================
+
+Overview
+--------
+Amazon S3 is an object storage service offering industry-leading scalability, data availability, security, and performance. Stores objects (files) in buckets.
+
+Key Concepts
+------------
+- Bucket: Container for objects. Globally unique name. Created in a specific Region.
+- Object: File + metadata. Key is the full path (e.g., s3://mybucket/folder/file.txt).
+- Maximum object size: 5 TB. Use multi-part upload for objects > 100 MB.
+- Versioning: Keep multiple variants of an object. Enabled at bucket level.
+
+S3 Storage Classes
+------------------
+1. S3 Standard: General purpose. High durability (99.999999999% - 11 9's). Low latency.
+2. S3 Intelligent-Tiering: Auto-moves objects between tiers based on access patterns.
+3. S3 Standard-IA (Infrequent Access): Lower cost for data accessed less frequently.
+4. S3 One Zone-IA: Same as IA but stored in a single AZ. Lower cost.
+5. S3 Glacier Instant Retrieval: Archive with millisecond retrieval. 90-day minimum.
+6. S3 Glacier Flexible Retrieval: Archive. Retrieval: expedited (1-5 min), standard (3-5 hr), bulk (5-12 hr).
+7. S3 Glacier Deep Archive: Lowest cost. Retrieval: standard (12 hr), bulk (48 hr).
+
+S3 Security
+-----------
+- Bucket Policies: JSON-based resource policies applied at the bucket level.
+- ACLs: Legacy access control. Use bucket policies instead.
+- Encryption:
+  - SSE-S3: AWS-managed keys. Default encryption.
+  - SSE-KMS: AWS KMS keys. Audit trail via CloudTrail.
+  - SSE-C: Customer-provided keys. Must provide key in every request.
+  - Client-Side Encryption: Encrypt before uploading.
+- Block Public Access: Account-level or bucket-level setting.
+- VPC Endpoints: Access S3 privately from your VPC via Gateway Endpoint.
+
+S3 Features
+-----------
+- Lifecycle Rules: Automate transitioning objects between storage classes or deletion.
+- Replication: Cross-Region (CRR) or Same-Region (SRR). Requires versioning.
+- Event Notifications: Trigger Lambda, SQS, SNS on object events.
+- Transfer Acceleration: Fast upload using CloudFront edge locations.
+- Static Website Hosting: Host static websites directly from S3.
+
+Terraform for S3:
+resource "aws_s3_bucket" "app_bucket" {
+  bucket = "my-app-bucket-unique"
+  
+  tags = {
+    Name        = "App Bucket"
+    Environment = "production"
+  }
+}
+
+resource "aws_s3_bucket_versioning" "versioning" {
+  bucket = aws_s3_bucket.app_bucket.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "sse" {
+  bucket = aws_s3_bucket.app_bucket.id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "aws:kms"
+    }
+  }
+}
+
+
+AMAZON RDS (Relational Database Service)
+=========================================
+
+Overview
+--------
+Amazon RDS is a managed relational database service supporting multiple database engines.
+
+Supported Engines
+-----------------
+- Amazon Aurora (MySQL and PostgreSQL compatible). Up to 5x faster than MySQL, 3x faster than PostgreSQL.
+- MySQL
+- PostgreSQL
+- MariaDB
+- Oracle
+- Microsoft SQL Server
+
+Key Features
+------------
+- Multi-AZ Deployment: Synchronous standby replica in another AZ for high availability.
+  - Automatic failover in 60-120 seconds.
+  - Not used for read scaling—only for failover.
+- Read Replicas: Asynchronous replication. Up to 15 for Aurora, 5 for other engines.
+  - Can be in the same AZ, cross-AZ, or cross-Region.
+  - Can be promoted to standalone DB.
+  - No charge for cross-AZ replication (same Region).
+- Automated Backups: Point-in-time recovery. Retention: 1-35 days.
+- DB Snapshots: Manual backups. No retention limit.
+- Storage Auto Scaling: Automatically increases storage when running low.
+- Encryption: At rest (KMS) and in transit (SSL/TLS).
+
+RDS Proxy
+---------
+- Fully managed database proxy for RDS.
+- Reduces database connections by pooling.
+- Improves failover time by 66%.
+- Enforces IAM authentication.
+
+Terraform for RDS:
+resource "aws_db_instance" "postgres" {
+  identifier           = "mydb"
+  engine               = "postgres"
+  engine_version       = "15.4"
+  instance_class       = "db.t3.micro"
+  allocated_storage    = 20
+  storage_type         = "gp3"
+  db_name              = "myapp"
+  username             = "admin"
+  password             = var.db_password
+  multi_az             = true
+  publicly_accessible  = false
+  vpc_security_group_ids = [aws_security_group.db_sg.id]
+  db_subnet_group_name   = aws_db_subnet_group.main.name
+  skip_final_snapshot    = false
+  final_snapshot_identifier = "mydb-final"
+  
+  tags = {
+    Name = "production-db"
+  }
+}
+
+
+AMAZON DYNAMODB
+===============
+
+Overview
+--------
+Amazon DynamoDB is a fully managed NoSQL database service that provides fast and predictable performance with seamless scalability.
+
+Key Concepts
+------------
+- Table: Collection of items.
+- Item: Collection of attributes (similar to a row).
+- Primary Key:
+  - Partition Key only (hash key): Must be unique per item.
+  - Partition Key + Sort Key (composite key): Combination must be unique.
+- Secondary Indexes:
+  - Local Secondary Index (LSI): Same partition key, different sort key. Must be defined at table creation.
+  - Global Secondary Index (GSI): Different partition key and sort key. Can be added anytime.
+
+Capacity Modes
+--------------
+- Provisioned: Specify read/write capacity units (RCU/WCU).
+  - 1 RCU = 1 strongly consistent read/s for items up to 4 KB.
+  - 1 WCU = 1 write/s for items up to 1 KB.
+  - Auto Scaling available.
+- On-Demand: Pay per request. No capacity planning needed.
+
+Features
+--------
+- DynamoDB Streams: Capture item-level changes. Process with Lambda.
+- DAX (DynamoDB Accelerator): In-memory cache. Microsecond latency.
+- Global Tables: Multi-Region, active-active replication.
+- Point-in-Time Recovery: Continuous backups with 35-day retention.
+- TTL (Time to Live): Automatically delete expired items.
+
+Terraform for DynamoDB:
+resource "aws_dynamodb_table" "sessions" {
+  name           = "user-sessions"
+  billing_mode   = "PAY_PER_REQUEST"
+  hash_key       = "session_id"
+  range_key      = "user_id"
+  
+  attribute {
+    name = "session_id"
+    type = "S"
+  }
+  
+  attribute {
+    name = "user_id"
+    type = "S"
+  }
+  
+  ttl {
+    attribute_name = "expires_at"
+    enabled        = true
+  }
+  
+  tags = {
+    Environment = "production"
+  }
+}
+
+
+JSON Architecture Nodes for Storage & Database
+-----------------------------------------------
+
+S3 Node:
+{
+  "id": "storage-s3-001",
+  "data": {
+    "label": "S3",
+    "type": "Object Storage",
+    "category": "Storage",
+    "color": "#569A31"
+  },
+  "type": "service"
+}
+
+RDS Node:
+{
+  "id": "database-rds-001",
+  "data": {
+    "label": "RDS",
+    "type": "Relational Database",
+    "category": "Database",
+    "color": "#3B48CC"
+  },
+  "type": "service"
+}
+
+DynamoDB Node:
+{
+  "id": "database-dynamodb-001",
+  "data": {
+    "label": "DynamoDB",
+    "type": "NoSQL Database",
+    "category": "Database",
+    "color": "#3B48CC"
+  },
+  "type": "service"
+}

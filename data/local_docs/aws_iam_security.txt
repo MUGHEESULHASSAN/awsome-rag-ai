@@ -1,0 +1,150 @@
+AWS IAM (Identity and Access Management) - Comprehensive Reference
+====================================================================
+
+Overview
+--------
+AWS Identity and Access Management (IAM) enables you to manage access to AWS services and resources securely. With IAM, you can create and manage AWS users, groups, roles, and policies to control who can do what in your AWS environment.
+
+IAM Core Components
+---------------------
+
+1. Root Account:
+   - Created when you first set up your AWS account.
+   - Full administrative access to all resources.
+   - Best practice: DO NOT use the root account for everyday tasks.
+   - Enable MFA on root account immediately.
+
+2. IAM Users:
+   - Represents a person or application that interacts with AWS.
+   - Has permanent long-term credentials (access key + secret, or password).
+   - Best practice: One IAM user per physical person.
+   - Maximum 5,000 IAM users per account.
+
+3. IAM Groups:
+   - Collection of IAM users. Policies attached to the group apply to all members.
+   - A user can belong to multiple groups (max 10).
+   - Groups cannot be nested (no group within a group).
+   - Common groups: Admins, Developers, Auditors, ReadOnly.
+
+4. IAM Roles:
+   - An identity with specific permissions, meant to be assumed temporarily.
+   - No permanent credentials; uses temporary security tokens (STS).
+   - Use cases:
+     - EC2 instance roles (instance profile).
+     - Cross-account access.
+     - AWS service roles (Lambda, ECS, etc.).
+     - Federated user access (SSO, SAML, OIDC).
+
+5. IAM Policies:
+   - JSON documents that define permissions.
+   - Types:
+     - AWS Managed: Created and managed by AWS (e.g., AdministratorAccess, ReadOnlyAccess).
+     - Customer Managed: Created and managed by you. Reusable across users/groups/roles.
+     - Inline Policies: Embedded directly into a single user, group, or role. Not reusable.
+
+IAM Policy Structure
+---------------------
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowEC2Describe",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:Describe*",
+        "ec2:Get*"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    }
+  ]
+}
+
+Key fields:
+- Effect: Allow or Deny.
+- Action: AWS service actions (e.g., s3:GetObject, ec2:RunInstances).
+- Resource: ARN of the resource(s) the policy applies to.
+- Condition: Optional conditions (e.g., IP address, MFA, tags, time).
+
+Policy Evaluation Logic
+------------------------
+1. By default, all requests are denied (implicit deny).
+2. An explicit Allow overrides the implicit deny.
+3. An explicit Deny ALWAYS overrides any Allow.
+4. Order: Deny > Allow > Implicit Deny.
+
+IAM Security Best Practices
+-----------------------------
+- Enable MFA for all users (especially privileged users).
+- Use roles instead of access keys where possible.
+- Apply the principle of least privilege.
+- Use IAM Access Analyzer to review permissions.
+- Rotate credentials regularly.
+- Use AWS Organizations for multi-account management.
+- Use Service Control Policies (SCPs) for organization-wide guardrails.
+
+AWS STS (Security Token Service)
+---------------------------------
+- Provides temporary, limited-privilege credentials.
+- AssumeRole: Assume an IAM role within your account or cross-account.
+- AssumeRoleWithSAML: For SAML 2.0 federation.
+- AssumeRoleWithWebIdentity: For web identity federation (Google, Facebook, Amazon).
+- GetSessionToken: For MFA-protected API access.
+- Temporary credentials expire after 1-12 hours.
+
+IAM Identity Center (formerly AWS SSO)
+---------------------------------------
+- Centralized access management for multiple AWS accounts.
+- Supports SAML 2.0, Active Directory, built-in identity store.
+- Permission sets define what users can do in target accounts.
+
+Terraform Configuration for IAM
+--------------------------------
+resource "aws_iam_role" "ec2_role" {
+  name = "ec2-app-role"
+  
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "ec2.amazonaws.com"
+        }
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "ec2_s3_read" {
+  role       = aws_iam_role.ec2_role.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess"
+}
+
+resource "aws_iam_instance_profile" "ec2_profile" {
+  name = "ec2-app-profile"
+  role = aws_iam_role.ec2_role.name
+}
+
+resource "aws_iam_user" "developer" {
+  name = "developer-user"
+  
+  tags = {
+    Department = "Engineering"
+  }
+}
+
+resource "aws_iam_group" "developers" {
+  name = "developers"
+}
+
+resource "aws_iam_group_membership" "dev_members" {
+  name  = "dev-group-membership"
+  group = aws_iam_group.developers.name
+  users = [aws_iam_user.developer.name]
+}

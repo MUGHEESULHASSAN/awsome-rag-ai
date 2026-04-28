@@ -1,0 +1,251 @@
+AWS VPC (Virtual Private Cloud) and Networking - Comprehensive Reference
+=========================================================================
+
+Overview
+--------
+Amazon Virtual Private Cloud (VPC) lets you provision a logically isolated section of the AWS Cloud where you can launch AWS resources in a virtual network that you define. You have complete control over your virtual networking environment, including IP address ranges, subnets, route tables, and network gateways.
+
+VPC Core Concepts
+-----------------
+1. VPC: A virtual network dedicated to your AWS account. Spans all AZs in a Region.
+   - CIDR block: e.g., 10.0.0.0/16 (65,536 IP addresses).
+   - Maximum 5 VPCs per Region (soft limit, can be increased).
+   - Default VPC: Created automatically in each Region.
+
+2. Subnets: Subdivisions of a VPC's IP address range in a single AZ.
+   - Public Subnet: Has a route to an Internet Gateway. Resources get public IPs.
+   - Private Subnet: No direct route to the Internet. Uses NAT Gateway for outbound.
+   - AWS reserves 5 IPs in each subnet (first 4 + last 1).
+   - Example: 10.0.1.0/24 = 251 usable IPs.
+
+3. Availability Zones (AZs): Physically separated data centers within a Region.
+   - Best practice: Distribute resources across multiple AZs.
+   - Each subnet exists in exactly one AZ.
+
+Internet Gateway (IGW)
+----------------------
+- Enables communication between VPC resources and the Internet.
+- Horizontally scaled, redundant, and highly available.
+- One IGW per VPC.
+- Must update route table: 0.0.0.0/0 → IGW.
+
+NAT Gateway / NAT Instance
+---------------------------
+- Enables instances in private subnets to access the Internet for updates, patches, etc.
+- NAT Gateway: AWS-managed, highly available in a single AZ. Place in public subnet.
+  - Bandwidth: up to 100 Gbps.
+  - Charged per hour + per GB of data processed.
+- NAT Instance: Self-managed EC2 instance acting as NAT. Must disable source/destination check.
+  - Less recommended, but cheaper for small workloads.
+- For HA: Deploy NAT Gateway in each AZ.
+
+Route Tables
+------------
+- A set of rules (routes) that determine where network traffic is directed.
+- Main Route Table: Auto-created with VPC. Applied to subnets without explicit association.
+- Custom Route Table: Create for specific routing needs.
+- Routes:
+  - Local route (e.g., 10.0.0.0/16 → local): Always present, enables intra-VPC communication.
+  - Internet route (0.0.0.0/0 → igw-xxx): For public subnets.
+  - NAT route (0.0.0.0/0 → nat-xxx): For private subnets.
+
+Security Groups
+---------------
+- Stateful virtual firewalls at the ENI/instance level.
+- Rules: Allow only (no deny rules).
+- Default: All inbound denied, all outbound allowed.
+- Can reference other security groups (e.g., allow traffic from SG of load balancer).
+- Evaluated as a whole: if any rule allows traffic, it is allowed.
+- Changes take effect immediately.
+
+Network ACLs (NACLs)
+---------------------
+- Stateless firewalls at the subnet level.
+- Rules: Allow AND Deny rules. Evaluated in order (lowest rule number first).
+- Default NACL: Allows all inbound and outbound traffic.
+- Custom NACL: Denies all by default.
+- One NACL per subnet. One subnet can only be associated with one NACL.
+- Ephemeral ports (1024-65535) must be allowed for return traffic.
+
+VPC Peering
+-----------
+- Connects two VPCs privately using AWS network (no public internet).
+- Not transitive: A↔B and B↔C does NOT mean A↔C.
+- Can be cross-Region and cross-account.
+- CIDR blocks must not overlap.
+- Must update route tables in both VPCs.
+
+VPC Endpoints
+-------------
+- Connect to AWS services privately without using the Internet.
+- Gateway Endpoint: For S3 and DynamoDB only. Free. Added to route table.
+- Interface Endpoint (PrivateLink): For most other AWS services. Uses ENI with private IP. Charged per hour + per GB.
+
+Transit Gateway
+---------------
+- Hub-and-spoke model for connecting multiple VPCs and on-premises networks.
+- Scales to thousands of VPCs.
+- Supports VPN and Direct Connect attachments.
+- Route tables for fine-grained routing control.
+- Cross-Region peering supported.
+
+VPN and Direct Connect
+----------------------
+- Site-to-Site VPN: Encrypted connection over the public internet.
+  - Virtual Private Gateway (VGW) on AWS side.
+  - Customer Gateway (CGW) on on-premises side.
+- AWS Direct Connect: Dedicated physical network connection from on-premises to AWS.
+  - Lower latency, consistent network performance.
+  - 1 Gbps or 10 Gbps connections.
+
+Flow Logs
+---------
+- Capture information about IP traffic going to and from network interfaces.
+- Can be applied at VPC, Subnet, or ENI level.
+- Published to CloudWatch Logs or S3.
+- Captures: source IP, destination IP, source port, dest port, protocol, action (ACCEPT/REJECT).
+
+Elastic Load Balancing (ELB)
+----------------------------
+1. Application Load Balancer (ALB):
+   - Layer 7 (HTTP/HTTPS). Path-based and host-based routing.
+   - Target groups: instances, IPs, Lambda functions.
+   - Supports WebSocket, HTTP/2.
+
+2. Network Load Balancer (NLB):
+   - Layer 4 (TCP/UDP/TLS). Ultra-low latency.
+   - Handles millions of requests per second.
+   - Static IP per AZ. Supports Elastic IP.
+
+3. Gateway Load Balancer (GWLB):
+   - Layer 3 (IP packets). For third-party network virtual appliances.
+   - Firewalls, intrusion detection, deep packet inspection.
+
+4. Classic Load Balancer (CLB):
+   - Legacy. Layer 4 and Layer 7. Not recommended for new workloads.
+
+Terraform Configuration for VPC
+-------------------------------
+resource "aws_vpc" "main" {
+  cidr_block           = "10.0.0.0/16"
+  enable_dns_support   = true
+  enable_dns_hostnames = true
+  
+  tags = {
+    Name = "main-vpc"
+  }
+}
+
+resource "aws_subnet" "public" {
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = "10.0.1.0/24"
+  availability_zone       = "us-east-1a"
+  map_public_ip_on_launch = true
+  
+  tags = {
+    Name = "public-subnet-1"
+  }
+}
+
+resource "aws_subnet" "private" {
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = "10.0.2.0/24"
+  availability_zone = "us-east-1a"
+  
+  tags = {
+    Name = "private-subnet-1"
+  }
+}
+
+resource "aws_internet_gateway" "igw" {
+  vpc_id = aws_vpc.main.id
+
+  tags = {
+    Name = "main-igw"
+  }
+}
+
+resource "aws_nat_gateway" "nat" {
+  allocation_id = aws_eip.nat.id
+  subnet_id     = aws_subnet.public.id
+
+  tags = {
+    Name = "main-nat"
+  }
+}
+
+resource "aws_security_group" "web_sg" {
+  vpc_id = aws_vpc.main.id
+  name   = "web-sg"
+
+  ingress {
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  ingress {
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = {
+    Name = "web-security-group"
+  }
+}
+
+JSON Architecture Node for VPC
+------------------------------
+When representing a VPC in an architecture diagram, it can be either a service node or a group node:
+
+As a service node:
+{
+  "id": "networking-vpc-001",
+  "data": {
+    "label": "VPC",
+    "type": "Virtual Network",
+    "category": "Networking",
+    "color": "#FF5733"
+  },
+  "type": "service"
+}
+
+As a group node (container for other resources):
+{
+  "id": "vpc-group-001",
+  "data": {
+    "label": "VPC",
+    "color": "#EF4444"
+  },
+  "type": "group",
+  "style": {
+    "width": 300,
+    "height": 180
+  }
+}
+
+Service nodes within a VPC reference the group via parentNode:
+{
+  "id": "compute-ec2-001",
+  "parentNode": "vpc-group-001",
+  "data": { "label": "EC2", "type": "Instance", "category": "Compute" }
+}
+
+Edges connecting VPC to contained resources or external services:
+{
+  "source": "networking-vpc-001",
+  "target": "compute-ec2-001",
+  "type": "smoothstep",
+  "animated": true,
+  "markerEnd": { "type": "arrowclosed" }
+}

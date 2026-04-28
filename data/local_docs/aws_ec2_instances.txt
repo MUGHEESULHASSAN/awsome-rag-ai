@@ -1,0 +1,144 @@
+AWS EC2 (Elastic Compute Cloud) - Comprehensive Reference
+==========================================================
+
+Overview
+--------
+Amazon Elastic Compute Cloud (Amazon EC2) provides on-demand, scalable computing capacity in the Amazon Web Services (AWS) Cloud. EC2 allows you to launch virtual servers called instances, configure security and networking, and manage storage.
+
+EC2 Instance Types
+------------------
+EC2 instances are grouped into families based on their use cases:
+
+1. General Purpose (t2, t3, t3a, m5, m6i, m7g):
+   - Balanced compute, memory, and networking.
+   - Use cases: web servers, code repositories, development/test environments.
+   - t2.micro: 1 vCPU, 1 GiB RAM (Free Tier eligible).
+   - t3.medium: 2 vCPUs, 4 GiB RAM.
+   - m5.large: 2 vCPUs, 8 GiB RAM.
+
+2. Compute Optimized (c5, c6i, c7g):
+   - High-performance processors.
+   - Use cases: batch processing, gaming servers, scientific modeling, ML inference.
+   - c5.large: 2 vCPUs, 4 GiB RAM.
+
+3. Memory Optimized (r5, r6i, x1, x2idn):
+   - Fast performance for workloads that process large datasets in memory.
+   - Use cases: high-performance databases, in-memory caching, real-time big data analytics.
+   - r5.large: 2 vCPUs, 16 GiB RAM.
+
+4. Storage Optimized (i3, i3en, d2, d3, h1):
+   - High sequential read/write access to large datasets on local storage.
+   - Use cases: data warehousing, distributed file systems, log processing.
+
+5. Accelerated Computing (p3, p4, g4dn, g5, inf1, inf2):
+   - Hardware accelerators (GPUs, FPGAs).
+   - Use cases: ML training, graphics rendering, video encoding.
+
+EC2 Purchasing Options
+----------------------
+- On-Demand: Pay per hour/second. No long-term commitment.
+- Reserved Instances (RI): 1 or 3 year commitment, up to 72% discount.
+- Spot Instances: Use spare EC2 capacity at up to 90% discount. Can be interrupted.
+- Savings Plans: Flexible pricing model with up to 72% savings.
+- Dedicated Hosts: Physical servers dedicated to your use.
+- Dedicated Instances: Instances running on hardware dedicated to you.
+
+EC2 Placement Groups
+---------------------
+- Cluster: Packs instances close together in a single AZ for low-latency networking.
+- Spread: Strictly places instances across distinct underlying hardware to reduce correlated failures.
+- Partition: Distributes instances across logical partitions (each partition has its own set of racks).
+
+EC2 Storage Options
+-------------------
+- Instance Store: Temporary block-level storage physically attached to the host. Data is lost when instance stops.
+- Amazon EBS (Elastic Block Store): Persistent block storage volumes.
+  - gp3 (General Purpose SSD): Baseline 3,000 IOPS, up to 16,000 IOPS.
+  - io2 (Provisioned IOPS SSD): Up to 64,000 IOPS.
+  - st1 (Throughput Optimized HDD): For frequently accessed, throughput-intensive workloads.
+  - sc1 (Cold HDD): Lowest cost for infrequently accessed data.
+- Amazon EFS (Elastic File System): Managed NFS for EC2 instances.
+
+EC2 Security
+------------
+- Security Groups: Stateful virtual firewalls at the instance level. Control inbound and outbound traffic.
+  - Default: All inbound blocked, all outbound allowed.
+  - Rules specify protocol, port range, and source/destination.
+- Key Pairs: SSH key pairs for Linux instances; password decryption for Windows instances.
+- IAM Roles: Attach IAM roles to EC2 instances to grant AWS service permissions without embedding credentials.
+
+EC2 Networking
+--------------
+- Each instance gets a private IPv4 address and (optionally) a public IPv4 address.
+- Elastic IP (EIP): Static public IPv4 address you can associate with an instance.
+- Elastic Network Interface (ENI): Virtual network card attached to an instance.
+- Enhanced Networking: Uses SR-IOV to provide higher bandwidth and lower latency. Supported via ENA (Elastic Network Adapter).
+
+EC2 Auto Scaling
+----------------
+- Launch Template: Defines instance configuration (AMI, instance type, key pair, security groups, etc.).
+- Auto Scaling Group (ASG): Manages a fleet of EC2 instances.
+  - Minimum, desired, and maximum capacity.
+  - Scaling policies: Target tracking, step scaling, simple scaling, scheduled scaling.
+  - Health checks: EC2 (default) or ELB.
+  - Cooldown period: Prevents rapid scale-in/scale-out.
+
+EC2 User Data
+-------------
+- Bootstrap scripts that run when an instance first starts.
+- Used to install software, apply patches, download files.
+- Runs as root user.
+
+EC2 Metadata
+------------
+- Instance metadata accessible at http://169.254.169.254/latest/meta-data/
+- Contains instance ID, public IP, IAM role credentials, etc.
+- IMDSv2 (Instance Metadata Service v2) uses session-based tokens for improved security.
+
+Terraform Configuration for EC2
+-------------------------------
+resource "aws_instance" "example" {
+  ami           = "ami-0c55b159cbfafe1f0"
+  instance_type = "t3.micro"
+  key_name      = "my-key"
+  
+  vpc_security_group_ids = [aws_security_group.example.id]
+  subnet_id              = aws_subnet.public.id
+  
+  iam_instance_profile = aws_iam_instance_profile.example.name
+  
+  root_block_device {
+    volume_size = 20
+    volume_type = "gp3"
+    encrypted   = true
+  }
+  
+  user_data = <<-EOF
+    #!/bin/bash
+    yum update -y
+    yum install -y httpd
+    systemctl start httpd
+    systemctl enable httpd
+  EOF
+  
+  tags = {
+    Name        = "my-instance"
+    Environment = "production"
+  }
+}
+
+JSON Architecture Node for EC2
+------------------------------
+When representing an EC2 instance in an architecture diagram:
+{
+  "id": "compute-ec2-001",
+  "data": {
+    "label": "EC2",
+    "type": "Instance",
+    "category": "Compute",
+    "color": "#FF9900"
+  },
+  "type": "service"
+}
+
+The EC2 node belongs inside a VPC group node and connects to subnets, security groups, and load balancers.
