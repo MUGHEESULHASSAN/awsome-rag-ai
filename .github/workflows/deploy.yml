@@ -1,0 +1,43 @@
+name: Deploy RAG AI
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      # ── 1. Configure SSH ──────────────────────────────────────────────────────
+      - name: Configure SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
+
+      # ── 2. Pull latest code on server ─────────────────────────────────────────
+      - name: Pull latest code
+        run: |
+          ssh -i ~/.ssh/id_ed25519 ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} \
+            "cd /opt/rag-ai && git pull origin main"
+
+      # ── 3. Install any new dependencies ───────────────────────────────────────
+      - name: Install dependencies
+        run: |
+          ssh -i ~/.ssh/id_ed25519 ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} \
+            "cd /opt/rag-ai && .venv/bin/pip install -r requirements.txt -q"
+
+      # ── 4. Restart service ────────────────────────────────────────────────────
+      - name: Restart rag-ai service
+        run: |
+          ssh -i ~/.ssh/id_ed25519 ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} \
+            "systemctl restart rag-ai"
+
+      # ── 5. Health check ───────────────────────────────────────────────────────
+      - name: Health check
+        run: |
+          sleep 10
+          curl -sf https://awsomerag.mugheesulhassan.dev/api/health | grep '"status":"ok"'
+          echo "Deployment successful"
