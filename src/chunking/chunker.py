@@ -13,5 +13,5 @@ def chunk_documents(docs: List[Document]) -> List[Document]:
         chunk_overlap=CHUNK_OVERLAP,
     )
     chunks = splitter.split_documents(docs)
-    print(f"✓")
+    print("OK")
     return chunks

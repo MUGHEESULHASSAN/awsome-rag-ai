@@ -48,9 +48,21 @@ async def generate(req: GenerateRequest):
         raise HTTPException(status_code=500, detail="GROQ_API_KEY is not set")
 
     try:
+        print(f"[API] Processing request: {req.prompt[:50]}...")
         result = generate_architecture(req.prompt, source=req.source)
+        
+        # Check if the result has an out-of-scope error
+        if isinstance(result, dict) and result.get("error") == "OUT_OF_SCOPE":
+            print(f"[API] Out-of-scope query detected. Returning 400.")
+            raise HTTPException(status_code=400, detail=result.get("message", "Query is out of scope"))
+        
+        print(f"[API] Returning result with {len(result.get('nodes', []))} nodes")
         return result
+    except HTTPException:
+        # Re-raise FastAPI HTTPException without modification
+        raise
     except Exception as e:
+        print(f"[API ERROR] {type(e).__name__}: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

@@ -61,6 +61,36 @@ AWS_SERVICES = {
         "category": "Compute",
         "color": "#FF9900",
     },
+    "node.js": {
+        "label": "Node.js App",
+        "type": "Application",
+        "category": "Compute",
+        "color": "#FF9900",
+    },
+    "nodejs": {
+        "label": "Node.js App",
+        "type": "Application",
+        "category": "Compute",
+        "color": "#FF9900",
+    },
+    "next.js": {
+        "label": "Next.js App",
+        "type": "Web Application",
+        "category": "Compute",
+        "color": "#FF9900",
+    },
+    "nextjs": {
+        "label": "Next.js App",
+        "type": "Web Application",
+        "category": "Compute",
+        "color": "#FF9900",
+    },
+    "express": {
+        "label": "Express.js",
+        "type": "Backend API",
+        "category": "Compute",
+        "color": "#FF9900",
+    },
 
     # --- Containers ---
     "ecs": {
@@ -233,6 +263,12 @@ AWS_SERVICES = {
     },
     "documentdb": {
         "label": "DocumentDB",
+        "type": "Document Database",
+        "category": "Database",
+        "color": "#3B48CC",
+    },
+    "mongodb": {
+        "label": "MongoDB (DocumentDB)",
         "type": "Document Database",
         "category": "Database",
         "color": "#3B48CC",

@@ -13,11 +13,11 @@ def build_local_index() -> None:
     if not docs:
         print("⚠️  No local documents found in data/local_docs/")
         return
-    print(f"✓ Loaded {len(docs)} documents")
+    print("OK Loaded documents")
     chunks = chunk_documents(docs)
-    print(f"✓ Created {len(chunks)} chunks")
+    print("OK Created chunks")
     add_documents_to_store(chunks, source="local")
-    print(f"✓ Indexed {len(chunks)} local chunks.\n")
+    print("OK Indexed local chunks.\n")
 
 
 def build_web_index(urls: list[str]) -> None:
@@ -31,11 +31,11 @@ def build_web_index(urls: list[str]) -> None:
     if not docs:
         print("⚠️  No web documents fetched.")
         return
-    print(f"✓ Loaded {len(docs)} documents")
+    print(f"OK Loaded {len(docs)} documents")
     chunks = chunk_documents(docs)
-    print(f"✓ Created {len(chunks)} chunks")
+    print(f"OK Created {len(chunks)} chunks")
     add_documents_to_store(chunks, source="web")
-    print(f"✓ Indexed {len(chunks)} web chunks.\n")
+    print(f"OK Indexed web chunks.\n")
 
 
 if __name__ == "__main__":

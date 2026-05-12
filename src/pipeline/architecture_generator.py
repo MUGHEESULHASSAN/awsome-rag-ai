@@ -21,6 +21,7 @@ from langchain_core.prompts import ChatPromptTemplate
 
 from src.config import GROQ_MODEL, TOP_K
 from src.retrieve.retriever import get_retriever
+from src.services.guardrails import check_query_scope, get_out_of_scope_message
 from src.services.aws_registry import (
     AWS_SERVICES,
     GROUP_COLOR,
@@ -344,6 +345,19 @@ def generate_architecture(prompt: str, source: str = "local") -> Dict:
     End-to-end: prompt → RAG retrieval → LLM → JSON → post-process → output.
     Returns the final ReactFlow-compatible dict.
     """
+    # Guardrail check — ensure prompt is about AWS architecture
+    # Use keyword-based detection (fast) by default, LLM only if uncertain
+    is_in_scope, reason = check_query_scope(prompt, use_llm=True)
+    if not is_in_scope:
+        # Return an error response indicating the query is out of scope
+        return {
+            "error": "OUT_OF_SCOPE",
+            "message": get_out_of_scope_message(prompt),
+            "nodes": [],
+            "edges": [],
+            "timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+        }
+    
     print(f"\n{'='*60}")
     print("AWS ARCHITECTURE GENERATOR")
     print(f"{'='*60}")

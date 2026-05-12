@@ -6,6 +6,7 @@ from langchain_core.prompts import ChatPromptTemplate
 
 from src.retrieve.retriever import get_retriever
 from src.config import GROQ_MODEL, TOP_K
+from src.services.guardrails import check_query_scope, get_out_of_scope_message
 
 
 def format_sources(docs: List[Document]) -> str:
@@ -31,6 +32,13 @@ def retrieve_docs(query: str, source: str) -> List[Document]:
 
 
 def answer_question(query: str, source: str = "local") -> None:
+    # Check if query is within scope (use keyword-based detection for speed)
+    is_in_scope, reason = check_query_scope(query, use_llm=False)
+    
+    if not is_in_scope:
+        print(get_out_of_scope_message(query))
+        return
+    
     try:
         docs = retrieve_docs(query, source)
 

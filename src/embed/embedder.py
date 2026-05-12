@@ -17,5 +17,5 @@ def get_embedding_model() -> HuggingFaceEmbeddings:
         model_name=EMBEDDING_MODEL,
         encode_kwargs={"normalize_embeddings": True},
     )
-    print("✓ Embedding model loaded successfully")
+    print("OK Embedding model loaded successfully")
     return _embedding_model

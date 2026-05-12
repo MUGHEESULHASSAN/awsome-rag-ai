@@ -15,22 +15,22 @@ def fetch_url(url: str, timeout: int = 5) -> str:
         downloaded = response.read()
         
         if not downloaded:
-            print("❌ (empty response)")
+            print("ERROR: (empty response)")
             return ""
         
         # Extract text
         text = trafilatura.extract(downloaded, include_comments=False, include_tables=False)
         if text and text.strip():
-            print(f"✓ ({len(text.split())} words)")
+            print(f"OK ({len(text.split())} words)")
             return text
         else:
-            print("❌ (no text extracted)")
+            print("ERROR: (no text extracted)")
             return ""
     except URLError as e:
-        print(f"❌ (URL error: {type(e).__name__})")
+        print(f"ERROR: (URL error: {type(e).__name__})")
         return ""
     except Exception as e:
-        print(f"❌ (error: {type(e).__name__})")
+        print(f"ERROR: (error: {type(e).__name__})")
         return ""
 
 
@@ -44,5 +44,5 @@ def load_web_documents(urls: List[str]) -> List[Document]:
         if text.strip():
             docs.append(Document(page_content=text, metadata={"source": url}))
     
-    print(f"✓ Successfully fetched {len(docs)}/{len(urls)} URLs\n")
+    print(f"OK Successfully fetched {len(docs)}/{len(urls)} URLs\n")
     return docs

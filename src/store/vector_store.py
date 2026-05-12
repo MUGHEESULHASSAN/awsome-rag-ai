@@ -35,13 +35,13 @@ def add_documents_to_store(docs: List[Document], source: str, batch_size: int = 
         print(f"    [{batch_num}/{total_batches}] Adding {len(batch)} documents...", end=" ", flush=True)
         try:
             store.add_documents(batch)
-            print("✓")
+            print("OK")
         except Exception as e:
-            print(f"❌ Error: {e}")
+            print(f"ERROR: {e}")
             raise
     
     print(f"  Persisting to disk...", end=" ", flush=True)
     store.persist()
-    print("✓")
-    print(f"  ✓ Stored in {persist_dir}")
+    print("OK")
+    print(f"  OK Stored in {persist_dir}")
     return store

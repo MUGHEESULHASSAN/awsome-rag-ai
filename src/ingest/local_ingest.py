@@ -35,18 +35,18 @@ def load_local_documents() -> List[Document]:
                 print(f"  Loading PDF: {path.name}...", end=" ", flush=True)
                 loader = PyPDFLoader(str(path))
                 docs.extend(loader.load())
-                print(f"✓ ({len(docs)} pages total)")
+                print(f"OK ({len(docs)} pages total)")
             elif suffix == ".txt":
                 print(f"  Loading TXT: {path.name}...", end=" ", flush=True)
                 loader = TextLoader(str(path), encoding="utf-8")
                 docs.extend(loader.load())
-                print("✓")
+                print("OK")
             elif suffix == ".docx":
                 print(f"  Loading DOCX: {path.name}...", end=" ", flush=True)
                 loader = Docx2txtLoader(str(path))
                 docs.extend(loader.load())
-                print("✓")
+                print("OK")
         except Exception as e:
-            print(f"❌ (error: {e})")
+            print(f"ERROR: (error: {e})")
 
     return docs
